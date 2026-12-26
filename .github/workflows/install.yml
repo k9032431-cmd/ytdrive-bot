@@ -1,0 +1,52 @@
+name: install
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  install:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+        mode: [env, prompts]
+    runs-on: ${{ matrix.os }}
+    env:
+      URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh
+      YTD_SRC: https://codeload.github.com/${{ github.repository }}/tar.gz/${{ github.sha }}
+    steps:
+      - name: Fake Telegram getMe (no real token in CI)
+        run: |
+          sudo tee /usr/local/bin/curl >/dev/null <<'S'
+          #!/bin/bash
+          case "$*" in *api.telegram.org*) echo '{"ok":true,"result":{"username":"ci_bot"}}';; *) exec /usr/bin/curl "$@";; esac
+          S
+          sudo chmod 755 /usr/local/bin/curl
+      - name: Fresh install, settings from environment
+        if: matrix.mode == 'env'
+        run: |
+          sudo -E env "PATH=/usr/local/bin:$PATH" BOT_TOKEN=1:fake ADMIN_IDS=42 GOOGLE_CLIENT_ID=cid GOOGLE_CLIENT_SECRET=sec \
+            bash -c 'bash <(curl -fsSL "$URL")'
+      - name: Fresh install, answers typed in a terminal
+        if: matrix.mode == 'prompts'
+        run: |
+          (for a in 1:fake abc 42 cid sec; do sleep 4; echo "$a"; done; sleep 240) | \
+            sudo -E env "PATH=/usr/local/bin:$PATH" timeout 230 script -qec 'bash -c "bash <(curl -fsSL $URL)"' /dev/null &
+          for i in $(seq 220); do systemctl is-active -q ytdrive-bot && break; sleep 1; done
+          sleep 8
+      - name: Check, update, check again
+        run: |
+          check() {
+            systemctl is-active ytdrive-bot
+            sudo cat /opt/ytdrive/.env
+            diff <(sudo cat /opt/ytdrive/.env) <(printf 'BOT_TOKEN=1:fake\nADMIN_IDS=42\nGOOGLE_CLIENT_ID=cid\nGOOGLE_CLIENT_SECRET=sec\n')
+            [ "$(sudo stat -c %a /opt/ytdrive/.env)" = 600 ]
+            sudo journalctl -u ytdrive-bot --no-pager -o cat | tail -5
+            [ "$(systemctl show -p NRestarts --value ytdrive-bot)" = 0 ]
+          }
+          check
+          echo marker | sudo tee /opt/ytdrive/data/google.json
+          curl -fsSL "$URL" | sudo -E bash
+          check
+          sudo grep -q marker /opt/ytdrive/data/google.json
+          yt-dlp --version; deno --version

@@ -1,0 +1,10 @@
+.env
+data/
+env/
+__pycache__/
+*.pyc
+cookies.txt
+google.json
+# старый установщик и личная команда: внутри ключ Google
+ytdrive-install.sh
+my-install-command.txt

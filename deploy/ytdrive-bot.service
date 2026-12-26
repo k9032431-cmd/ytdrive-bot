@@ -1,0 +1,17 @@
+[Unit]
+Description=YouTube -> Google Drive bot (Telegram)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/ytdrive
+ExecStart=/opt/ytdrive/env/bin/python -m ytdrive
+Restart=always
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=30
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=multi-user.target
